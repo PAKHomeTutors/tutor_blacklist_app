@@ -1,51 +1,68 @@
-import 'package:flutter/foundation.dart';
-import '../models/person_model.dart';
-import '../services/database_helper.dart';
+int get totalCount => _persons.length;
+int get blacklistedCount =>
+    _persons.where((p) => p.overallStatus == 'Blacklisted').length;
+int get greylistedCount =>
+    _persons.where((p) => p.overallStatus == 'Greylisted').length;
+int get greenlistedCount =>
+    _persons.where((p) => p.overallStatus == 'Greenlisted').length;
 
-class PersonProvider extends ChangeNotifier {
-  final DatabaseHelper _dbHelper = DatabaseHelper();
-  List<PersonModel> _persons = [];
-  bool _isLoading = false;
+List<PersonModel> get recentPersons {
+  final sorted = [..._persons]
+    ..sort((a, b) => (b.id ?? 0).compareTo(a.id ?? 0));
+  return sorted.take(5).toList();
+}
 
-  List<PersonModel> get persons => _persons;
-  bool get isLoading => _isLoading;
+Future<bool> hasDuplicate({
+  String? cnic,
+  required List<String> phones,
+}) =>
+    _dbHelper.hasDuplicate(cnic: cnic, phones: phones);
 
-  Future<void> loadAllPersons() async {
-    _isLoading = true;
-    notifyListeners();
+Future<int> addFullRecord({
+  required PersonModel person,
+  required List<ContactModel> contacts,
+  ReportModel? report,
+  List<DocumentModel> documents = const [],
+}) async {
+  final personId = await _dbHelper.insertPerson(person);
 
-    _persons = await _dbHelper.getAllPersons();
-
-    _isLoading = false;
-    notifyListeners();
+  for (final c in contacts) {
+    await _dbHelper.insertContact(ContactModel(
+      personId: personId,
+      phoneNumber: c.phoneNumber,
+      isPrimary: c.isPrimary,
+    ));
   }
-
-  Future<void> addPerson(PersonModel person) async {
-    await _dbHelper.insertPerson(person);
-    await loadAllPersons(); // Refresh list
+  if (report != null) {
+    await _dbHelper.insertReport(ReportModel(
+      personId: personId,
+      reporterAcademyName: report.reporterAcademyName,
+      reporterAcademyContact: report.reporterAcademyContact,
+      academyOwnerName: report.academyOwnerName,
+      statusGiven: report.statusGiven,
+      reason: report.reason,
+      incidentDate: report.incidentDate,
+    ));
   }
-
-  Future<void> updatePerson(PersonModel person) async {
-    await _dbHelper.updatePerson(person);
-    await loadAllPersons();
+  for (final d in documents) {
+    await _dbHelper.insertDocument(DocumentModel(
+      personId: personId,
+      documentType: d.documentType,
+      fileName: d.fileName,
+      cloudflareUrl: d.cloudflareUrl,
+    ));
   }
+  await loadAllPersons();
+  return personId;
+}
 
-  Future<void> deletePerson(int id) async {
-    await _dbHelper.deletePerson(id);
-    await loadAllPersons();
-  }
-
-  Future<void> search(String query) async {
-    if (query.isEmpty) {
-      await loadAllPersons();
-      return;
-    }
-    _isLoading = true;
-    notifyListeners();
-
-    _persons = await _dbHelper.searchPerson(query);
-
-    _isLoading = false;
-    notifyListeners();
-  }
+/// Convenience getter for primary phone of a person (used by dashboard).
+Future<String> getPrimaryPhone(int personId) async {
+  final contacts = await _dbHelper.getContactsForPerson(personId);
+  if (contacts.isEmpty) return '';
+  final primary = contacts.firstWhere(
+    (c) => c.isPrimary == 1,
+    orElse: () => contacts.first,
+  );
+  return primary.phoneNumber;
 }

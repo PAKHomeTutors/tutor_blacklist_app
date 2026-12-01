@@ -1,10 +1,18 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
+
 import '../models/person_model.dart';
 import '../models/contact_model.dart';
 import '../models/report_model.dart';
 import '../models/document_model.dart';
 
+/// Singleton SQLite helper for the Tutor & Client Blacklist app.
+///
+/// Schema (version 2):
+///   - persons   (with `aliases` column added in v2)
+///   - contacts  (FK -> persons.id, ON DELETE CASCADE)
+///   - reports   (FK -> persons.id, ON DELETE CASCADE)
+///   - documents (FK -> persons.id, ON DELETE CASCADE)
 class DatabaseHelper {
   static final DatabaseHelper _instance = DatabaseHelper._internal();
   factory DatabaseHelper() => _instance;
@@ -24,17 +32,21 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onConfigure: (db) async {
-        // Enable foreign keys in SQLite
+        // Required for FK constraints to be enforced in SQLite.
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
   }
 
+  // ---------------------------------------------------------------------------
+  // Schema creation
+  // ---------------------------------------------------------------------------
   Future<void> _onCreate(Database db, int version) async {
-    // 1. Persons table
+    // 1. Persons
     await db.execute('''
       CREATE TABLE persons (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -43,11 +55,12 @@ class DatabaseHelper {
         cnic TEXT,
         address TEXT,
         role TEXT NOT NULL,
-        overall_status TEXT NOT NULL
+        overall_status TEXT NOT NULL,
+        aliases TEXT
       )
     ''');
 
-    // 2. Contacts table (Foreign Key -> persons)
+    // 2. Contacts
     await db.execute('''
       CREATE TABLE contacts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,7 +71,7 @@ class DatabaseHelper {
       )
     ''');
 
-    // 3. Reports table (Foreign Key -> persons)
+    // 3. Reports
     await db.execute('''
       CREATE TABLE reports (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -73,7 +86,7 @@ class DatabaseHelper {
       )
     ''');
 
-    // 4. Documents table (Foreign Key -> persons)
+    // 4. Documents
     await db.execute('''
       CREATE TABLE documents (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -86,7 +99,19 @@ class DatabaseHelper {
     ''');
   }
 
-  // ---------- PERSON CRUD ----------
+  // ---------------------------------------------------------------------------
+  // Migration
+  // ---------------------------------------------------------------------------
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      // Add the `aliases` column for alternative CNICs / names.
+      await db.execute('ALTER TABLE persons ADD COLUMN aliases TEXT');
+    }
+  }
+
+  // ===========================================================================
+  // PERSON CRUD
+  // ===========================================================================
 
   Future<int> insertPerson(PersonModel person) async {
     final db = await database;
@@ -109,18 +134,6 @@ class DatabaseHelper {
     return maps.map((m) => PersonModel.fromMap(m)).toList();
   }
 
-  /// Search by phone number OR CNIC.
-  /// Joins contacts to find person by phone.
-  Future<List<PersonModel>> searchPerson(String query) async {
-    final db = await database;
-    final maps = await db.rawQuery('''
-      SELECT DISTINCT p.* FROM persons p
-      LEFT JOIN contacts c ON c.person_id = p.id
-      WHERE p.cnic LIKE ? OR p.full_name LIKE ? OR c.phone_number LIKE ?
-    ''', ['%$query%', '%$query%', '%$query%']);
-    return maps.map((m) => PersonModel.fromMap(m)).toList();
-  }
-
   Future<PersonModel?> getPersonById(int id) async {
     final db = await database;
     final maps = await db.query('persons', where: 'id = ?', whereArgs: [id]);
@@ -130,10 +143,78 @@ class DatabaseHelper {
 
   Future<int> deletePerson(int id) async {
     final db = await database;
+    // FK ON DELETE CASCADE automatically removes contacts, reports, documents.
     return await db.delete('persons', where: 'id = ?', whereArgs: [id]);
   }
 
-  // ---------- CONTACT CRUD ----------
+  // ===========================================================================
+  // SEARCH
+  // ===========================================================================
+
+  /// Searches persons by name, primary CNIC, aliases, OR any linked phone number.
+  /// Uses LEFT JOIN so persons with no contacts are still matched by name/CNIC.
+  Future<List<PersonModel>> searchPerson(String query) async {
+    final q = '%${query.trim()}%';
+    final db = await database;
+    final maps = await db.rawQuery('''
+      SELECT DISTINCT p.* FROM persons p
+      LEFT JOIN contacts c ON c.person_id = p.id
+      WHERE p.full_name   LIKE ?
+         OR p.cnic         LIKE ?
+         OR p.aliases      LIKE ?
+         OR c.phone_number LIKE ?
+      ORDER BY p.full_name ASC
+    ''', [q, q, q, q]);
+    return maps.map((m) => PersonModel.fromMap(m)).toList();
+  }
+
+  // ===========================================================================
+  // DUPLICATE CHECK
+  // ===========================================================================
+
+  /// Returns true if the given primary CNIC or ANY of the given phone numbers
+  /// already exist in the database.
+  ///
+  /// Aliases are intentionally NOT checked — scammers often reuse the same
+  /// alias, and we want the reviewer to see the warning on the new record
+  /// rather than block the save.
+  Future<bool> hasDuplicate({
+    String? cnic,
+    required List<String> phones,
+  }) async {
+    final db = await database;
+
+    // Check primary CNIC
+    if (cnic != null && cnic.trim().isNotEmpty) {
+      final rows = await db.query(
+        'persons',
+        columns: ['id'],
+        where: 'cnic = ?',
+        whereArgs: [cnic.trim()],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) return true;
+    }
+
+    // Check each phone
+    for (final phone in phones) {
+      if (phone.trim().isEmpty) continue;
+      final rows = await db.query(
+        'contacts',
+        columns: ['id'],
+        where: 'phone_number = ?',
+        whereArgs: [phone.trim()],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) return true;
+    }
+
+    return false;
+  }
+
+  // ===========================================================================
+  // CONTACT CRUD
+  // ===========================================================================
 
   Future<int> insertContact(ContactModel contact) async {
     final db = await database;
@@ -142,11 +223,23 @@ class DatabaseHelper {
 
   Future<List<ContactModel>> getContactsForPerson(int personId) async {
     final db = await database;
-    final maps = await db.query('contacts', where: 'person_id = ?', whereArgs: [personId]);
+    final maps = await db.query(
+      'contacts',
+      where: 'person_id = ?',
+      whereArgs: [personId],
+      orderBy: 'is_primary DESC, id ASC',
+    );
     return maps.map((m) => ContactModel.fromMap(m)).toList();
   }
 
-  // ---------- REPORT CRUD ----------
+  Future<int> deleteContact(int id) async {
+    final db = await database;
+    return await db.delete('contacts', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ===========================================================================
+  // REPORT CRUD
+  // ===========================================================================
 
   Future<int> insertReport(ReportModel report) async {
     final db = await database;
@@ -155,11 +248,23 @@ class DatabaseHelper {
 
   Future<List<ReportModel>> getReportsForPerson(int personId) async {
     final db = await database;
-    final maps = await db.query('reports', where: 'person_id = ?', whereArgs: [personId], orderBy: 'id DESC');
+    final maps = await db.query(
+      'reports',
+      where: 'person_id = ?',
+      whereArgs: [personId],
+      orderBy: 'id DESC',
+    );
     return maps.map((m) => ReportModel.fromMap(m)).toList();
   }
 
-  // ---------- DOCUMENT CRUD ----------
+  Future<int> deleteReport(int id) async {
+    final db = await database;
+    return await db.delete('reports', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ===========================================================================
+  // DOCUMENT CRUD
+  // ===========================================================================
 
   Future<int> insertDocument(DocumentModel document) async {
     final db = await database;
@@ -168,7 +273,38 @@ class DatabaseHelper {
 
   Future<List<DocumentModel>> getDocumentsForPerson(int personId) async {
     final db = await database;
-    final maps = await db.query('documents', where: 'person_id = ?', whereArgs: [personId]);
+    final maps = await db.query(
+      'documents',
+      where: 'person_id = ?',
+      whereArgs: [personId],
+      orderBy: 'id DESC',
+    );
     return maps.map((m) => DocumentModel.fromMap(m)).toList();
+  }
+
+  Future<int> deleteDocument(int id) async {
+    final db = await database;
+    return await db.delete('documents', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ===========================================================================
+  // UTILITIES
+  // ===========================================================================
+
+  /// Wipes the database — useful for a "Reset App" button in Settings.
+  Future<void> clearAllData() async {
+    final db = await database;
+    await db.delete('documents');
+    await db.delete('reports');
+    await db.delete('contacts');
+    await db.delete('persons');
+  }
+
+  /// Closes the DB (optional; call from app lifecycle if needed).
+  Future<void> close() async {
+    if (_database != null) {
+      await _database!.close();
+      _database = null;
+    }
   }
 }
