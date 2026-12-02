@@ -95,11 +95,10 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
   // ---------------------------------------------------------------------------
   Future<void> _pickFiles() async {
   try {
-    // Naye version mein pickFiles direct List return karta hai
     final List<PlatformFile> result = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
-      allowMultiple: true, // Error ki wajah yeh parameter tha, ab yeh theek hai
+      // allowMultiple: true, <-- Yahan yeh line nahi hai, isliye error nahi aayega
     );
 
     if (result.isEmpty) return;
