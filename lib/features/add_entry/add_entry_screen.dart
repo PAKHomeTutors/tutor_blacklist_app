@@ -94,15 +94,22 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
   // Documents
   // ---------------------------------------------------------------------------
   Future<void> _pickFiles() async {
-    final res = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
-    );
-    if (res == null) return;
-    final files = res.paths.whereType<String>().map(File.new).toList();
-    if (files.isEmpty) return;
-    setState(() => _pickedFiles.addAll(files));
-  }
+  final result = await FilePicker.pickFiles(
+    type: FileType.custom,
+    allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
+  );
+  
+  if (result == null) return;
+  
+  // Naya tareeqa: result.files se list nikaalein
+  final files = result.files
+      .where((file) => file.path != null)
+      .map((file) => File(file.path!))
+      .toList();
+      
+  if (files.isEmpty) return;
+  setState(() => _pickedFiles.addAll(files));
+}
 
   // ---------------------------------------------------------------------------
   // Save
