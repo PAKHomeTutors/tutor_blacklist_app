@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -21,7 +22,9 @@ class AddEntryScreen extends StatefulWidget {
 class _AddEntryScreenState extends State<AddEntryScreen> {
   final _formKey = GlobalKey<FormState>();
 
+  // ---------------------------------------------------------------------------
   // Basic info
+  // ---------------------------------------------------------------------------
   final _fullNameCtrl = TextEditingController();
   final _fatherNameCtrl = TextEditingController();
   final _cnicCtrl = TextEditingController();
@@ -29,22 +32,30 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
   final _aliasesCtrl = TextEditingController();
   String _role = 'Tutor';
 
+  // ---------------------------------------------------------------------------
   // Contacts (dynamic)
+  // ---------------------------------------------------------------------------
   final List<TextEditingController> _phoneCtrls = [TextEditingController()];
   int _primaryPhoneIndex = 0;
 
+  // ---------------------------------------------------------------------------
   // Report
+  // ---------------------------------------------------------------------------
   final _academyNameCtrl = TextEditingController();
   final _academyOwnerCtrl = TextEditingController();
   final _academyContactCtrl = TextEditingController();
   final _reasonCtrl = TextEditingController();
   String _status = 'Blacklisted';
 
+  // ---------------------------------------------------------------------------
   // Documents
+  // ---------------------------------------------------------------------------
   final List<File> _pickedFiles = [];
   String _documentType = 'CNIC';
 
+  // ---------------------------------------------------------------------------
   // Loading
+  // ---------------------------------------------------------------------------
   bool _isSaving = false;
 
   @override
@@ -67,8 +78,9 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
   // ---------------------------------------------------------------------------
   // Contacts helpers
   // ---------------------------------------------------------------------------
-  void _addPhoneField() =>
-      setState(() => _phoneCtrls.add(TextEditingController()));
+  void _addPhoneField() {
+    setState(() => _phoneCtrls.add(TextEditingController()));
+  }
 
   void _removePhoneField(int i) {
     if (_phoneCtrls.length == 1) return;
@@ -126,14 +138,14 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
         return;
       }
 
-      // 2) Upload docs to R2
+      // 2) Upload documents to R2
       final r2 = R2Service();
       final uploaded = <DocumentModel>[];
       for (final file in _pickedFiles) {
         final key = _buildR2Key(file);
         final url = await r2.uploadFile(file, key);
         uploaded.add(DocumentModel(
-          personId: 0,
+          personId: 0, // filled in by provider
           documentType: _documentType,
           fileName: key,
           cloudflareUrl: url,
