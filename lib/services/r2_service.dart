@@ -1,6 +1,7 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:minio/minio.dart';
-import 'package:minio/io.dart'; // Zaroori hai file upload ke liye
+import 'package:minio/io.dart';
 
 class R2Service {
   // ===========================================================================
@@ -39,12 +40,15 @@ class R2Service {
   /// File ko R2 par upload karta hai aur uska URL return karta hai
   Future<String> uploadFile(File file, String fileName) async {
     try {
-      // Minio mein file upload karne ke liye putObject use hota hai
+      // File ko Uint8List (bytes) mein read karein (Fixes the Stream Error)
+      final Uint8List fileBytes = await file.readAsBytes();
+
+      // Minio mein upload karein
       await _minio.putObject(
         _bucketName,
         fileName,
-        file.openRead(),
-        size: await file.length(),
+        Stream.value(fileBytes),
+        size: fileBytes.length,
       );
 
       // Upload hone ke baad URL return karein
