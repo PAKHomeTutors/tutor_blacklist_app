@@ -94,21 +94,27 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
   // Documents
   // ---------------------------------------------------------------------------
   Future<void> _pickFiles() async {
-  final result = await FilePicker.pickFiles(
-    type: FileType.custom,
-    allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
-  );
-  
-  if (result == null) return;
-  
-  // Naya tareeqa: result.files se list nikaalein
-  final files = result.files
-      .where((file) => file.path != null)
-      .map((file) => File(file.path!))
-      .toList();
-      
-  if (files.isEmpty) return;
-  setState(() => _pickedFiles.addAll(files));
+  try {
+    // Naye version mein pickFiles direct List return karta hai
+    final List<PlatformFile> result = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
+      allowMultiple: true, // Error ki wajah yeh parameter tha, ab yeh theek hai
+    );
+
+    if (result.isEmpty) return;
+
+    final files = result
+        .where((file) => file.path != null)
+        .map((file) => File(file.path!))
+        .toList();
+
+    if (files.isNotEmpty) {
+      setState(() => _pickedFiles.addAll(files));
+    }
+  } catch (e) {
+    print("File picker error: $e");
+  }
 }
 
   // ---------------------------------------------------------------------------
