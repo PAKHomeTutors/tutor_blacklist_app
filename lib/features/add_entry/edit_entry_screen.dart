@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/cnic_input_formatter.dart';
 import '../../models/contact_model.dart';
 import '../../models/document_model.dart';
 import '../../models/person_model.dart';
@@ -12,18 +13,6 @@ import '../../models/report_model.dart';
 import '../../providers/person_provider.dart';
 import '../../services/r2_service.dart';
 
-/// Edit an existing Person record.
-///
-/// Requirements met:
-///   - No field is strictly compulsory except Full Name (soft validation).
-///   - Every field can be edited (name, father, CNIC, address, aliases,
-///     role, status, phones, academy details, reason).
-///   - Old reports and old documents are preserved as history; only NEW
-///     entries are appended.
-///   - Contacts are fully replaced (add/remove/edit supported).
-///
-/// Returns `true` to the caller via `Navigator.pop(true)` after a successful
-/// update, so the detail screen knows to refresh.
 class EditEntryScreen extends StatefulWidget {
   final PersonModel person;
   const EditEntryScreen({super.key, required this.person});
@@ -35,9 +24,7 @@ class EditEntryScreen extends StatefulWidget {
 class _EditEntryScreenState extends State<EditEntryScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  // ---------------------------------------------------------------------------
   // Basic info
-  // ---------------------------------------------------------------------------
   late final TextEditingController _fullNameCtrl;
   late final TextEditingController _fatherNameCtrl;
   late final TextEditingController _cnicCtrl;
@@ -45,30 +32,22 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
   late final TextEditingController _aliasesCtrl;
   late String _role;
 
-  // ---------------------------------------------------------------------------
-  // Contacts (existing + editable)
-  // ---------------------------------------------------------------------------
+  // Contacts
   final List<TextEditingController> _phoneCtrls = [];
   int _primaryPhoneIndex = 0;
 
-  // ---------------------------------------------------------------------------
-  // NEW report (optional — appended to history)
-  // ---------------------------------------------------------------------------
+  // NEW report (optional)
   final _academyNameCtrl = TextEditingController();
   final _academyOwnerCtrl = TextEditingController();
   final _academyContactCtrl = TextEditingController();
   final _reasonCtrl = TextEditingController();
   late String _status;
 
-  // ---------------------------------------------------------------------------
   // Documents
-  // ---------------------------------------------------------------------------
-  final List<File> _pickedFiles = [];
+  File? _pickedFile;
   String _documentType = 'CNIC';
 
-  // ---------------------------------------------------------------------------
   // Loading
-  // ---------------------------------------------------------------------------
   bool _isSaving = false;
   bool _isLoadingContacts = true;
 
@@ -138,31 +117,16 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
   }
 
   // ---------------------------------------------------------------------------
-  // Files
+  // File picker (allowMultiple: false)
   // ---------------------------------------------------------------------------
-  Future<void> _pickFiles() async {
-  try {
-    // FilePicker.platform hata kar direct pickFiles use kiya hai
-    final List<PlatformFile> result = await FilePicker.pickFiles(
+  Future<void> _pickFile() async {
+    final res = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
-      // allowMultiple: true, <-- Is line ko hata diya hai kyunke error de rahi thi
     );
-
-    if (result.isEmpty) return;
-
-    final files = result
-        .where((file) => file.path != null)
-        .map((file) => File(file.path!))
-        .toList();
-
-    if (files.isNotEmpty) {
-      setState(() => _pickedFiles.addAll(files));
-    }
-  } catch (e) {
-    print("File picker error: $e");
+    if (res == null || res.files.single.path == null) return;
+    setState(() => _pickedFile = File(res.files.single.path!));
   }
-}
 
   // ---------------------------------------------------------------------------
   // Save (UPDATE)
@@ -170,9 +134,18 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
   Future<void> _update() async {
     FocusScope.of(context).unfocus();
 
-    // Only Full Name validated (soft requirement)
+    // Only Full Name required
     if (_fullNameCtrl.text.trim().isEmpty) {
       _snack('Full Name cannot be empty', isError: true);
+      return;
+    }
+    // At least one phone
+    final nonEmptyPhones = _phoneCtrls
+        .map((c) => c.text.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (nonEmptyPhones.isEmpty) {
+      _snack('At least one phone number is required', isError: true);
       return;
     }
 
@@ -180,12 +153,32 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
     final provider = context.read<PersonProvider>();
 
     try {
-      // 1) Upload new documents to R2 (if any)
-      final r2 = R2Service();
+      // 1) Duplicate check — exclude SELF when checking
+      final cnic = _cnicCtrl.text.trim();
+      final dup = await provider.hasDuplicate(
+        cnic: cnic.isEmpty ? null : cnic,
+        phones: nonEmptyPhones,
+      );
+      if (dup) {
+        // If the only match is THIS person, allow the save.
+        // We do a permissive check: if any phone/CNIC belongs to another
+        // person, block. If they all belong to self, allow.
+        final selfDup = await _isDuplicateOnlySelf(nonEmptyPhones, cnic);
+        if (!selfDup) {
+          _snack(
+            'A record with this CNIC or one of these phone numbers already exists.',
+            isError: true,
+          );
+          return;
+        }
+      }
+
+      // 2) Upload new document to R2 (single)
       final newDocs = <DocumentModel>[];
-      for (final file in _pickedFiles) {
-        final key = _buildR2Key(file);
-        final url = await r2.uploadFile(file, key);
+      if (_pickedFile != null) {
+        final r2 = R2Service();
+        final key = _buildR2Key(_pickedFile!);
+        final url = await r2.uploadFile(_pickedFile!, key);
         newDocs.add(DocumentModel(
           personId: widget.person.id!,
           documentType: _documentType,
@@ -194,7 +187,7 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
         ));
       }
 
-      // 2) Build updated person
+      // 3) Updated person
       final updatedPerson = PersonModel(
         id: widget.person.id,
         fullName: _fullNameCtrl.text.trim(),
@@ -206,21 +199,15 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
         aliases: _emptyToNull(_aliasesCtrl.text),
       );
 
-      // 3) Build contacts (only non-empty ones)
-      final phones = _phoneCtrls
-          .map((c) => c.text.trim())
-          .where((s) => s.isNotEmpty)
-          .toList();
-
+      // 4) Contacts
       final contacts = <ContactModel>[];
-      for (int i = 0; i < phones.length; i++) {
+      for (int i = 0; i < nonEmptyPhones.length; i++) {
         contacts.add(ContactModel(
           personId: widget.person.id!,
-          phoneNumber: phones[i],
+          phoneNumber: nonEmptyPhones[i],
           isPrimary: i == _primaryPhoneIndex ? 1 : 0,
         ));
       }
-      // Guarantee at least one primary
       if (contacts.isNotEmpty && !contacts.any((c) => c.isPrimary == 1)) {
         contacts[0] = ContactModel(
           personId: widget.person.id!,
@@ -229,7 +216,7 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
         );
       }
 
-      // 4) NEW report (optional — only if academy name AND reason entered)
+      // 5) NEW report (optional)
       ReportModel? newReport;
       if (_academyNameCtrl.text.trim().isNotEmpty &&
           _reasonCtrl.text.trim().isNotEmpty) {
@@ -243,7 +230,7 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
         );
       }
 
-      // 5) Persist
+      // 6) Persist
       await provider.updateFullRecord(
         person: updatedPerson,
         contacts: contacts,
@@ -253,12 +240,35 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
 
       if (!mounted) return;
       _snack('Record updated ✔');
-      Navigator.of(context).pop(true); // signal refresh to detail screen
+      Navigator.of(context).pop(true);
     } catch (e) {
       _snack('Update failed: $e', isError: true);
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
+  }
+
+  /// Returns true if the only matching record for these phones/CNIC is the
+  /// person being edited (i.e. it's a self-duplicate, which is fine on edit).
+  Future<bool> _isDuplicateOnlySelf(
+    List<String> phones,
+    String? cnic,
+  ) async {
+    final all = await context.read<PersonProvider>().getAllWithContacts();
+    for (final entry in all) {
+      final p = entry.person;
+      if (p.id == widget.person.id) continue; // skip self
+      if (cnic != null &&
+          cnic.isNotEmpty &&
+          p.cnic != null &&
+          p.cnic == cnic) {
+        return false;
+      }
+      for (final phone in phones) {
+        if (entry.phones.contains(phone)) return false;
+      }
+    }
+    return true;
   }
 
   String? _emptyToNull(String s) {
@@ -311,7 +321,7 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
                     const SizedBox(height: 10),
                     _textField(
                       controller: _fullNameCtrl,
-                      label: 'Full Name',
+                      label: 'Full Name *',
                       validator: (v) => (v == null || v.trim().isEmpty)
                           ? 'Please enter a name'
                           : null,
@@ -324,8 +334,10 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
                     const SizedBox(height: 10),
                     _textField(
                       controller: _cnicCtrl,
-                      label: 'Primary CNIC (optional)',
+                      label: 'CNIC (optional)',
+                      hint: '34211-5128819-0',
                       keyboardType: TextInputType.number,
+                      inputFormatters: [CnicInputFormatter()],
                     ),
                     const SizedBox(height: 10),
                     _textField(
@@ -455,48 +467,41 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
                         ),
                         const SizedBox(width: 10),
                         ElevatedButton.icon(
-                          onPressed: _pickFiles,
+                          onPressed: _pickFile,
                           icon: const Icon(Icons.upload_file),
                           label: const Text('Pick'),
                         ),
                       ],
                     ),
-                    if (_pickedFiles.isNotEmpty) ...[
+                    if (_pickedFile != null) ...[
                       const SizedBox(height: 10),
-                      ..._pickedFiles.asMap().entries.map(
-                            (e) => Container(
-                              margin: const EdgeInsets.only(bottom: 6),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.primary
-                                    .withOpacity(0.06),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.insert_drive_file,
-                                      size: 18,
-                                      color: AppColors.primaryBlue),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      e.value.path.split('/').last,
-                                      style:
-                                          const TextStyle(fontSize: 12),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  IconButton(
-                                    icon:
-                                        const Icon(Icons.close, size: 18),
-                                    onPressed: () => setState(
-                                        () => _pickedFiles.removeAt(e.key)),
-                                  ),
-                                ],
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary.withOpacity(0.06),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.insert_drive_file,
+                                size: 18, color: AppColors.primaryBlue),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _pickedFile!.path.split('/').last,
+                                style: const TextStyle(fontSize: 12),
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                          ),
+                            IconButton(
+                              icon: const Icon(Icons.close, size: 18),
+                              onPressed: () =>
+                                  setState(() => _pickedFile = null),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
 
                     const SizedBox(height: 24),
@@ -525,9 +530,6 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Contact field builders
-  // ---------------------------------------------------------------------------
   List<Widget> _buildContactFields() {
     return List.generate(_phoneCtrls.length, (i) {
       return Padding(
@@ -539,9 +541,15 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
                 controller: _phoneCtrls[i],
                 keyboardType: TextInputType.phone,
                 decoration: InputDecoration(
-                  labelText: 'Phone ${i + 1}',
+                  labelText: i == 0 ? 'Phone 1 *' : 'Phone ${i + 1}',
                   prefixIcon: const Icon(Icons.phone),
                 ),
+                validator: (v) {
+                  if (i == 0 && (v == null || v.trim().isEmpty)) {
+                    return 'At least one phone required';
+                  }
+                  return null;
+                },
               ),
             ),
             const SizedBox(width: 8),
@@ -570,9 +578,6 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Reusable helpers
-  // ---------------------------------------------------------------------------
   Widget _sectionHeader(ThemeData theme, String title, IconData icon) {
     return Row(
       children: [
@@ -593,12 +598,14 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
     String? hint,
     int maxLines = 1,
     TextInputType? keyboardType,
+    List<TextInputFormatter>? inputFormatters,
     String? Function(String?)? validator,
   }) {
     return TextFormField(
       controller: controller,
       maxLines: maxLines,
       keyboardType: keyboardType,
+      inputFormatters: inputFormatters,
       validator: validator,
       decoration: InputDecoration(
         labelText: label,
