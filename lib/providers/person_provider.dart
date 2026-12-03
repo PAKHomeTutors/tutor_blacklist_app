@@ -13,6 +13,7 @@ import '../services/database_helper.dart';
 ///   - Exposes dashboard aggregates (counts, recent additions).
 ///   - Wraps all DB writes through [DatabaseHelper] and refreshes state.
 ///   - Prevents duplicate CNICs / phone numbers via [hasDuplicate].
+///   - Provides aggregate fetch + full update for the Profile Detail / Edit flow.
 class PersonProvider extends ChangeNotifier {
   final DatabaseHelper _dbHelper = DatabaseHelper();
 
@@ -193,4 +194,67 @@ class PersonProvider extends ChangeNotifier {
 
   Future<List<DocumentModel>> getDocumentsForPerson(int personId) =>
       _dbHelper.getDocumentsForPerson(personId);
+
+  // ===========================================================================
+  // STEP 4 — Aggregate fetch + Full update
+  // ===========================================================================
+
+  /// Loads person + contacts + reports + documents in ONE call.
+  ///
+  /// Returns `null` if no person exists with the given [personId].
+  /// Used by [PersonDetailScreen] to render everything in a single setState.
+  Future<Map<String, dynamic>?> getPersonWithDetails(int personId) {
+    return _dbHelper.getPersonWithDetailsById(personId);
+  }
+
+  /// Updates the person + fully replaces their contacts.
+  ///
+  /// - Old reports are PRESERVED as history.
+  /// - [newReport] (if provided) is appended as a new incident entry.
+  /// - [newDocuments] (if provided) are appended as new document records.
+  /// - Old documents are NOT deleted (documents are historical evidence).
+  ///
+  /// Throws [ArgumentError] if [person] has no id.
+  Future<void> updateFullRecord({
+    required PersonModel person,
+    required List<ContactModel> contacts,
+    ReportModel? newReport,
+    List<DocumentModel> newDocuments = const [],
+  }) async {
+    if (person.id == null) {
+      throw ArgumentError('Person must have an id to update');
+    }
+
+    // 1) Update person row
+    await _dbHelper.updatePerson(person);
+
+    // 2) Replace contacts atomically (delete all + re-insert)
+    await _dbHelper.replaceContactsForPerson(person.id!, contacts);
+
+    // 3) Append new report (history preserved)
+    if (newReport != null) {
+      await _dbHelper.insertReport(ReportModel(
+        personId: person.id!,
+        reporterAcademyName: newReport.reporterAcademyName,
+        reporterAcademyContact: newReport.reporterAcademyContact,
+        academyOwnerName: newReport.academyOwnerName,
+        statusGiven: newReport.statusGiven,
+        reason: newReport.reason,
+        incidentDate: newReport.incidentDate,
+      ));
+    }
+
+    // 4) Append new documents
+    for (final d in newDocuments) {
+      await _dbHelper.insertDocument(DocumentModel(
+        personId: person.id!,
+        documentType: d.documentType,
+        fileName: d.fileName,
+        cloudflareUrl: d.cloudflareUrl,
+      ));
+    }
+
+    // 5) Refresh in-memory list so dashboard/search reflect changes
+    await loadAllPersons();
+  }
 }
