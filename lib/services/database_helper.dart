@@ -213,6 +213,26 @@ class DatabaseHelper {
   }
 
   // ===========================================================================
+  // AGGREGATED FETCH (for Person Detail screen) — Step 4
+  // ===========================================================================
+
+  /// Loads person + contacts + reports + documents in ONE call.
+  /// Returns a map you can use directly in the detail screen.
+  ///
+  /// Returns `null` if no person exists with the given [personId].
+  Future<Map<String, dynamic>?> getPersonWithDetailsById(int personId) async {
+    final person = await getPersonById(personId);
+    if (person == null) return null;
+
+    return {
+      'person': person,
+      'contacts': await getContactsForPerson(personId),
+      'reports': await getReportsForPerson(personId),
+      'documents': await getDocumentsForPerson(personId),
+    };
+  }
+
+  // ===========================================================================
   // CONTACT CRUD
   // ===========================================================================
 
@@ -235,6 +255,39 @@ class DatabaseHelper {
   Future<int> deleteContact(int id) async {
     final db = await database;
     return await db.delete('contacts', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Deletes ALL contacts for a person.
+  /// Used by the Edit flow before re-inserting the updated list.
+  Future<void> deleteContactsForPerson(int personId) async {
+    final db = await database;
+    await db.delete('contacts', where: 'person_id = ?', whereArgs: [personId]);
+  }
+
+  /// Replaces ALL contacts for a person in a single transaction.
+  /// Existing contacts are deleted, then the new list is inserted.
+  Future<void> replaceContactsForPerson(
+    int personId,
+    List<ContactModel> contacts,
+  ) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete(
+        'contacts',
+        where: 'person_id = ?',
+        whereArgs: [personId],
+      );
+      for (final c in contacts) {
+        await txn.insert(
+          'contacts',
+          ContactModel(
+            personId: personId,
+            phoneNumber: c.phoneNumber,
+            isPrimary: c.isPrimary,
+          ).toMap(),
+        );
+      }
+    });
   }
 
   // ===========================================================================
