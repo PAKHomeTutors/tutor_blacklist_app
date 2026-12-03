@@ -12,6 +12,18 @@ import '../../models/report_model.dart';
 import '../../providers/person_provider.dart';
 import '../../services/r2_service.dart';
 
+/// Edit an existing Person record.
+///
+/// Requirements met:
+///   - No field is strictly compulsory except Full Name (soft validation).
+///   - Every field can be edited (name, father, CNIC, address, aliases,
+///     role, status, phones, academy details, reason).
+///   - Old reports and old documents are preserved as history; only NEW
+///     entries are appended.
+///   - Contacts are fully replaced (add/remove/edit supported).
+///
+/// Returns `true` to the caller via `Navigator.pop(true)` after a successful
+/// update, so the detail screen knows to refresh.
 class EditEntryScreen extends StatefulWidget {
   final PersonModel person;
   const EditEntryScreen({super.key, required this.person});
@@ -23,7 +35,9 @@ class EditEntryScreen extends StatefulWidget {
 class _EditEntryScreenState extends State<EditEntryScreen> {
   final _formKey = GlobalKey<FormState>();
 
+  // ---------------------------------------------------------------------------
   // Basic info
+  // ---------------------------------------------------------------------------
   late final TextEditingController _fullNameCtrl;
   late final TextEditingController _fatherNameCtrl;
   late final TextEditingController _cnicCtrl;
@@ -31,22 +45,30 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
   late final TextEditingController _aliasesCtrl;
   late String _role;
 
+  // ---------------------------------------------------------------------------
   // Contacts (existing + editable)
+  // ---------------------------------------------------------------------------
   final List<TextEditingController> _phoneCtrls = [];
   int _primaryPhoneIndex = 0;
 
+  // ---------------------------------------------------------------------------
   // NEW report (optional — appended to history)
+  // ---------------------------------------------------------------------------
   final _academyNameCtrl = TextEditingController();
   final _academyOwnerCtrl = TextEditingController();
   final _academyContactCtrl = TextEditingController();
   final _reasonCtrl = TextEditingController();
   late String _status;
 
+  // ---------------------------------------------------------------------------
   // Documents
+  // ---------------------------------------------------------------------------
   final List<File> _pickedFiles = [];
   String _documentType = 'CNIC';
 
+  // ---------------------------------------------------------------------------
   // Loading
+  // ---------------------------------------------------------------------------
   bool _isSaving = false;
   bool _isLoadingContacts = true;
 
@@ -103,8 +125,9 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
   // ---------------------------------------------------------------------------
   // Contacts helpers
   // ---------------------------------------------------------------------------
-  void _addPhoneField() =>
-      setState(() => _phoneCtrls.add(TextEditingController()));
+  void _addPhoneField() {
+    setState(() => _phoneCtrls.add(TextEditingController()));
+  }
 
   void _removePhoneField(int i) {
     if (_phoneCtrls.length == 1) return;
@@ -277,21 +300,21 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
                     _textField(
                       controller: _fullNameCtrl,
                       label: 'Full Name',
-                      // soft requirement: field is required but message is gentle
-                      validator: (v) =>
-                          (v == null || v.trim().isEmpty)
-                              ? 'Please enter a name'
-                              : null,
+                      validator: (v) => (v == null || v.trim().isEmpty)
+                          ? 'Please enter a name'
+                          : null,
                     ),
                     const SizedBox(height: 10),
                     _textField(
-                        controller: _fatherNameCtrl,
-                        label: "Father's Name (optional)"),
+                      controller: _fatherNameCtrl,
+                      label: "Father's Name (optional)",
+                    ),
                     const SizedBox(height: 10),
                     _textField(
-                        controller: _cnicCtrl,
-                        label: 'Primary CNIC (optional)',
-                        keyboardType: TextInputType.number),
+                      controller: _cnicCtrl,
+                      label: 'Primary CNIC (optional)',
+                      keyboardType: TextInputType.number,
+                    ),
                     const SizedBox(height: 10),
                     _textField(
                       controller: _aliasesCtrl,
@@ -301,14 +324,14 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
                     ),
                     const SizedBox(height: 10),
                     _textField(
-                        controller: _addressCtrl,
-                        label: 'Address (optional)',
-                        maxLines: 2),
+                      controller: _addressCtrl,
+                      label: 'Address (optional)',
+                      maxLines: 2,
+                    ),
                     const SizedBox(height: 10),
                     DropdownButtonFormField<String>(
                       value: _role,
-                      decoration:
-                          const InputDecoration(labelText: 'Role'),
+                      decoration: const InputDecoration(labelText: 'Role'),
                       items: const [
                         DropdownMenuItem(
                             value: 'Tutor', child: Text('Tutor')),
@@ -319,6 +342,7 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
                     ),
 
                     const SizedBox(height: 24),
+
                     // ===== Contacts =====
                     _sectionHeader(
                         theme, 'Contact Numbers', Icons.phone_outlined),
@@ -334,26 +358,30 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
                     ),
 
                     const SizedBox(height: 16),
+
                     // ===== Add New Report (Optional) =====
                     _sectionHeader(
-                        theme,
-                        'Add New Report (optional)',
-                        Icons.add_comment_outlined),
+                      theme,
+                      'Add New Report (optional)',
+                      Icons.add_comment_outlined,
+                    ),
                     const SizedBox(height: 4),
                     Text(
-                      'Old reports are kept as history. Fill this only if you '
-                      'want to log a new incident.',
+                      'Old reports are kept as history. Fill this only if '
+                      'you want to log a new incident.',
                       style: TextStyle(
                           fontSize: 11, color: Colors.grey.shade600),
                     ),
                     const SizedBox(height: 10),
                     _textField(
-                        controller: _academyNameCtrl,
-                        label: 'Reporter Academy Name (optional)'),
+                      controller: _academyNameCtrl,
+                      label: 'Reporter Academy Name (optional)',
+                    ),
                     const SizedBox(height: 10),
                     _textField(
-                        controller: _academyOwnerCtrl,
-                        label: 'Academy Owner Name (optional)'),
+                      controller: _academyOwnerCtrl,
+                      label: 'Academy Owner Name (optional)',
+                    ),
                     const SizedBox(height: 10),
                     _textField(
                       controller: _academyContactCtrl,
@@ -383,11 +411,13 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
                     ),
                     const SizedBox(height: 10),
                     _textField(
-                        controller: _reasonCtrl,
-                        label: 'Reason (optional)',
-                        maxLines: 4),
+                      controller: _reasonCtrl,
+                      label: 'Reason (optional)',
+                      maxLines: 4,
+                    ),
 
                     const SizedBox(height: 24),
+
                     // ===== Documents =====
                     _sectionHeader(
                         theme, 'Add New Documents', Icons.attach_file),
@@ -421,36 +451,40 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
                     ),
                     if (_pickedFiles.isNotEmpty) ...[
                       const SizedBox(height: 10),
-                      ..._pickedFiles.asMap().entries.map((e) => Container(
-                            margin: const EdgeInsets.only(bottom: 6),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 8),
-                            decoration: BoxDecoration(
-                              color:
-                                  theme.colorScheme.primary.withOpacity(0.06),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.insert_drive_file,
-                                    size: 18,
-                                    color: AppColors.primaryBlue),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    e.value.path.split('/').last,
-                                    style: const TextStyle(fontSize: 12),
-                                    overflow: TextOverflow.ellipsis,
+                      ..._pickedFiles.asMap().entries.map(
+                            (e) => Container(
+                              margin: const EdgeInsets.only(bottom: 6),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.primary
+                                    .withOpacity(0.06),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.insert_drive_file,
+                                      size: 18,
+                                      color: AppColors.primaryBlue),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      e.value.path.split('/').last,
+                                      style:
+                                          const TextStyle(fontSize: 12),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.close, size: 18),
-                                  onPressed: () => setState(
-                                      () => _pickedFiles.removeAt(e.key)),
-                                ),
-                              ],
+                                  IconButton(
+                                    icon:
+                                        const Icon(Icons.close, size: 18),
+                                    onPressed: () => setState(
+                                        () => _pickedFiles.removeAt(e.key)),
+                                  ),
+                                ],
+                              ),
                             ),
-                          )),
+                          ),
                     ],
 
                     const SizedBox(height: 24),
@@ -463,13 +497,13 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
                                 width: 20,
                                 height: 20,
                                 child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white),
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
                               )
                             : const Icon(Icons.save),
-                        label: Text(_isSaving
-                            ? 'Updating…'
-                            : 'Update Record'),
+                        label: Text(
+                            _isSaving ? 'Updating…' : 'Update Record'),
                       ),
                     ),
                   ],
@@ -479,6 +513,9 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
     );
   }
 
+  // ---------------------------------------------------------------------------
+  // Contact field builders
+  // ---------------------------------------------------------------------------
   List<Widget> _buildContactFields() {
     return List.generate(_phoneCtrls.length, (i) {
       return Padding(
@@ -501,9 +538,12 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
               child: IconButton(
                 onPressed: () => setState(() => _primaryPhoneIndex = i),
                 icon: Icon(
-                  _primaryPhoneIndex == i ? Icons.star : Icons.star_border,
-                  color:
-                      _primaryPhoneIndex == i ? Colors.amber : Colors.grey,
+                  _primaryPhoneIndex == i
+                      ? Icons.star
+                      : Icons.star_border,
+                  color: _primaryPhoneIndex == i
+                      ? Colors.amber
+                      : Colors.grey,
                 ),
               ),
             ),
@@ -518,11 +558,40 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // Reusable helpers
+  // ---------------------------------------------------------------------------
   Widget _sectionHeader(ThemeData theme, String title, IconData icon) {
     return Row(
       children: [
         Icon(icon, size: 18, color: theme.colorScheme.primary),
         const SizedBox(width: 8),
-        Text(title,
-            style: theme.textTheme.titleSmall
-                ?.copyWith(fontWeight: FontWeight.w
+        Text(
+          title,
+          style: theme.textTheme.titleSmall
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+      ],
+    );
+  }
+
+  Widget _textField({
+    required TextEditingController controller,
+    required String label,
+    String? hint,
+    int maxLines = 1,
+    TextInputType? keyboardType,
+    String? Function(String?)? validator,
+  }) {
+    return TextFormField(
+      controller: controller,
+      maxLines: maxLines,
+      keyboardType: keyboardType,
+      validator: validator,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+      ),
+    );
+  }
+}
