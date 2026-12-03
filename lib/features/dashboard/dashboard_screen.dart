@@ -5,6 +5,7 @@ import '../../core/constants/app_colors.dart';
 import '../../models/person_model.dart';
 import '../../providers/person_provider.dart';
 import '../../widgets/status_badge.dart';
+import '../person_detail/person_detail_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -123,6 +124,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 }
 
+// -----------------------------------------------------------------------------
+// Recent tile — now tappable → PersonDetailScreen
+// -----------------------------------------------------------------------------
 class _RecentTile extends StatelessWidget {
   final PersonModel person;
   const _RecentTile({required this.person});
@@ -141,7 +145,21 @@ class _RecentTile extends StatelessWidget {
         title: Text(person.fullName,
             style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: _PrimaryPhoneLine(personId: person.id!),
-        trailing: StatusBadge(status: person.overallStatus),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            StatusBadge(status: person.overallStatus),
+            const SizedBox(width: 4),
+            const Icon(Icons.chevron_right, size: 18, color: Colors.grey),
+          ],
+        ),
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => PersonDetailScreen(personId: person.id!),
+            ),
+          );
+        },
       ),
     );
   }
