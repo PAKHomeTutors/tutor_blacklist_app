@@ -141,16 +141,28 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
   // Files
   // ---------------------------------------------------------------------------
   Future<void> _pickFiles() async {
-    final res = await FilePicker.pickFiles(
-      allowMultiple: true,
+  try {
+    // FilePicker.platform hata kar direct pickFiles use kiya hai
+    final List<PlatformFile> result = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
+      // allowMultiple: true, <-- Is line ko hata diya hai kyunke error de rahi thi
     );
-    if (res == null) return;
-    final files = res.paths.whereType<String>().map(File.new).toList();
-    if (files.isEmpty) return;
-    setState(() => _pickedFiles.addAll(files));
+
+    if (result.isEmpty) return;
+
+    final files = result
+        .where((file) => file.path != null)
+        .map((file) => File(file.path!))
+        .toList();
+
+    if (files.isNotEmpty) {
+      setState(() => _pickedFiles.addAll(files));
+    }
+  } catch (e) {
+    print("File picker error: $e");
   }
+}
 
   // ---------------------------------------------------------------------------
   // Save (UPDATE)
