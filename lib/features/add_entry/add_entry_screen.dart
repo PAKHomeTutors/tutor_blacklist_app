@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/cnic_input_formatter.dart';
 import '../../models/contact_model.dart';
 import '../../models/document_model.dart';
 import '../../models/person_model.dart';
@@ -22,9 +23,7 @@ class AddEntryScreen extends StatefulWidget {
 class _AddEntryScreenState extends State<AddEntryScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  // ---------------------------------------------------------------------------
   // Basic info
-  // ---------------------------------------------------------------------------
   final _fullNameCtrl = TextEditingController();
   final _fatherNameCtrl = TextEditingController();
   final _cnicCtrl = TextEditingController();
@@ -32,30 +31,22 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
   final _aliasesCtrl = TextEditingController();
   String _role = 'Tutor';
 
-  // ---------------------------------------------------------------------------
-  // Contacts (dynamic)
-  // ---------------------------------------------------------------------------
+  // Contacts
   final List<TextEditingController> _phoneCtrls = [TextEditingController()];
   int _primaryPhoneIndex = 0;
 
-  // ---------------------------------------------------------------------------
   // Report
-  // ---------------------------------------------------------------------------
   final _academyNameCtrl = TextEditingController();
   final _academyOwnerCtrl = TextEditingController();
   final _academyContactCtrl = TextEditingController();
   final _reasonCtrl = TextEditingController();
   String _status = 'Blacklisted';
 
-  // ---------------------------------------------------------------------------
   // Documents
-  // ---------------------------------------------------------------------------
-  final List<File> _pickedFiles = [];
+  File? _pickedFile;              // single-file (allowMultiple: false)
   String _documentType = 'CNIC';
 
-  // ---------------------------------------------------------------------------
   // Loading
-  // ---------------------------------------------------------------------------
   bool _isSaving = false;
 
   @override
@@ -91,30 +82,16 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
   }
 
   // ---------------------------------------------------------------------------
-  // Documents
+  // File picker (allowMultiple: false as per requirement)
   // ---------------------------------------------------------------------------
-  Future<void> _pickFiles() async {
-  try {
-    final List<PlatformFile> result = await FilePicker.pickFiles(
+  Future<void> _pickFile() async {
+    final res = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
-      // allowMultiple: true, <-- Yahan yeh line nahi hai, isliye error nahi aayega
     );
-
-    if (result.isEmpty) return;
-
-    final files = result
-        .where((file) => file.path != null)
-        .map((file) => File(file.path!))
-        .toList();
-
-    if (files.isNotEmpty) {
-      setState(() => _pickedFiles.addAll(files));
-    }
-  } catch (e) {
-    print("File picker error: $e");
+    if (res == null || res.files.single.path == null) return;
+    setState(() => _pickedFile = File(res.files.single.path!));
   }
-}
 
   // ---------------------------------------------------------------------------
   // Save
@@ -136,9 +113,10 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
     final provider = context.read<PersonProvider>();
 
     try {
-      // 1) Duplicate check (primary CNIC + ALL phones)
+      // 1) Duplicate check (CNIC if provided + ALL phones)
+      final cnic = _cnicCtrl.text.trim();
       final dup = await provider.hasDuplicate(
-        cnic: _cnicCtrl.text.trim(),
+        cnic: cnic.isEmpty ? null : cnic,
         phones: phones,
       );
       if (dup) {
@@ -149,14 +127,14 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
         return;
       }
 
-      // 2) Upload documents to R2
-      final r2 = R2Service();
+      // 2) Upload document to R2 (single file)
       final uploaded = <DocumentModel>[];
-      for (final file in _pickedFiles) {
-        final key = _buildR2Key(file);
-        final url = await r2.uploadFile(file, key);
+      if (_pickedFile != null) {
+        final r2 = R2Service();
+        final key = _buildR2Key(_pickedFile!);
+        final url = await r2.uploadFile(_pickedFile!, key);
         uploaded.add(DocumentModel(
-          personId: 0, // filled in by provider
+          personId: 0,
           documentType: _documentType,
           fileName: key,
           cloudflareUrl: url,
@@ -166,18 +144,12 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
       // 3) Build models
       final person = PersonModel(
         fullName: _fullNameCtrl.text.trim(),
-        fatherName: _fatherNameCtrl.text.trim().isEmpty
-            ? null
-            : _fatherNameCtrl.text.trim(),
-        cnic: _cnicCtrl.text.trim(),
-        address: _addressCtrl.text.trim().isEmpty
-            ? null
-            : _addressCtrl.text.trim(),
+        fatherName: _emptyToNull(_fatherNameCtrl.text),
+        cnic: _emptyToNull(_cnicCtrl.text),
+        address: _emptyToNull(_addressCtrl.text),
         role: _role,
         overallStatus: _status,
-        aliases: _aliasesCtrl.text.trim().isEmpty
-            ? null
-            : _aliasesCtrl.text.trim(),
+        aliases: _emptyToNull(_aliasesCtrl.text),
       );
 
       final contacts = <ContactModel>[];
@@ -188,6 +160,13 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
           isPrimary: i == _primaryPhoneIndex ? 1 : 0,
         ));
       }
+      if (contacts.isNotEmpty && !contacts.any((c) => c.isPrimary == 1)) {
+        contacts[0] = ContactModel(
+          personId: 0,
+          phoneNumber: contacts[0].phoneNumber,
+          isPrimary: 1,
+        );
+      }
 
       ReportModel? report;
       if (_academyNameCtrl.text.trim().isNotEmpty &&
@@ -195,18 +174,14 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
         report = ReportModel(
           personId: 0,
           reporterAcademyName: _academyNameCtrl.text.trim(),
-          reporterAcademyContact: _academyContactCtrl.text.trim().isEmpty
-              ? null
-              : _academyContactCtrl.text.trim(),
-          academyOwnerName: _academyOwnerCtrl.text.trim().isEmpty
-              ? null
-              : _academyOwnerCtrl.text.trim(),
+          reporterAcademyContact: _emptyToNull(_academyContactCtrl.text),
+          academyOwnerName: _emptyToNull(_academyOwnerCtrl.text),
           statusGiven: _status,
           reason: _reasonCtrl.text.trim(),
         );
       }
 
-      // 4) Persist atomically
+      // 4) Persist
       await provider.addFullRecord(
         person: person,
         contacts: contacts,
@@ -221,6 +196,11 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
+  }
+
+  String? _emptyToNull(String s) {
+    final t = s.trim();
+    return t.isEmpty ? null : t;
   }
 
   String _buildR2Key(File file) {
@@ -251,7 +231,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
     _academyContactCtrl.clear();
     _reasonCtrl.clear();
     setState(() {
-      _pickedFiles.clear();
+      _pickedFile = null;
       _role = 'Tutor';
       _status = 'Blacklisted';
       _documentType = 'CNIC';
@@ -299,19 +279,19 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
               _textField(
                   controller: _fatherNameCtrl, label: "Father's Name"),
               const SizedBox(height: 10),
+              // CNIC with live auto-formatter
               _textField(
                 controller: _cnicCtrl,
-                label: 'Primary CNIC *',
+                label: 'CNIC (optional)',
+                hint: '34211-5128819-0',
                 keyboardType: TextInputType.number,
-                hint: 'xxxxx-xxxxxxx-x',
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? 'Required' : null,
+                inputFormatters: [CnicInputFormatter()],
               ),
               const SizedBox(height: 10),
               _textField(
                 controller: _aliasesCtrl,
                 label: 'Alternative CNICs / Aliases (optional)',
-                hint: 'Separate with semicolon: 42101-...; Ali Khan',
+                hint: 'Separate with semicolon',
                 maxLines: 2,
               ),
               const SizedBox(height: 10),
@@ -402,43 +382,41 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                   ),
                   const SizedBox(width: 10),
                   ElevatedButton.icon(
-                    onPressed: _pickFiles,
+                    onPressed: _pickFile,
                     icon: const Icon(Icons.upload_file),
-                    label: const Text('Upload Documents'),
+                    label: const Text('Pick File'),
                   ),
                 ],
               ),
-              if (_pickedFiles.isNotEmpty) ...[
+              if (_pickedFile != null) ...[
                 const SizedBox(height: 10),
-                ..._pickedFiles.asMap().entries.map((e) => Container(
-                      margin: const EdgeInsets.only(bottom: 6),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color:
-                            theme.colorScheme.primary.withOpacity(0.06),
-                        borderRadius: BorderRadius.circular(8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary.withOpacity(0.06),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.insert_drive_file,
+                          size: 18, color: AppColors.primaryBlue),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _pickedFile!.path.split('/').last,
+                          style: const TextStyle(fontSize: 12),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.insert_drive_file,
-                              size: 18, color: AppColors.primaryBlue),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              e.value.path.split('/').last,
-                              style: const TextStyle(fontSize: 12),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.close, size: 18),
-                            onPressed: () => setState(
-                                () => _pickedFiles.removeAt(e.key)),
-                          ),
-                        ],
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () =>
+                            setState(() => _pickedFile = null),
                       ),
-                    )),
+                    ],
+                  ),
+                ),
               ],
 
               const SizedBox(height: 24),
@@ -477,7 +455,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                 controller: _phoneCtrls[i],
                 keyboardType: TextInputType.phone,
                 decoration: InputDecoration(
-                  labelText: 'Phone ${i + 1} *',
+                  labelText: i == 0 ? 'Phone 1 *' : 'Phone ${i + 1}',
                   prefixIcon: const Icon(Icons.phone),
                 ),
                 validator: (v) {
@@ -535,12 +513,14 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
     String? hint,
     int maxLines = 1,
     TextInputType? keyboardType,
+    List<TextInputFormatter>? inputFormatters,
     String? Function(String?)? validator,
   }) {
     return TextFormField(
       controller: controller,
       maxLines: maxLines,
       keyboardType: keyboardType,
+      inputFormatters: inputFormatters,
       validator: validator,
       decoration: InputDecoration(labelText: label, hintText: hint),
     );
