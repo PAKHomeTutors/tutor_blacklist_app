@@ -14,6 +14,7 @@ import '../services/database_helper.dart';
 ///   - Wraps all DB writes through [DatabaseHelper] and refreshes state.
 ///   - Prevents duplicate CNICs / phone numbers via [hasDuplicate].
 ///   - Provides aggregate fetch + full update for the Profile Detail / Edit flow.
+///   - Exposes [getAllWithContacts] for the "self-duplicate" check in Edit.
 class PersonProvider extends ChangeNotifier {
   final DatabaseHelper _dbHelper = DatabaseHelper();
 
@@ -70,6 +71,25 @@ class PersonProvider extends ChangeNotifier {
     required List<String> phones,
   }) {
     return _dbHelper.hasDuplicate(cnic: cnic, phones: phones);
+  }
+
+  /// Returns all persons with their phone numbers pre-fetched.
+  ///
+  /// Used by the Edit screen to distinguish between:
+  ///   - a genuine duplicate (another person owns the same CNIC/phone), and
+  ///   - a "self duplicate" (the record being edited already owns them).
+  Future<List<({PersonModel person, List<String> phones})>>
+      getAllWithContacts() async {
+    final result = <({PersonModel person, List<String> phones})>[];
+    final all = await _dbHelper.getAllPersons();
+    for (final p in all) {
+      final contacts = await _dbHelper.getContactsForPerson(p.id!);
+      result.add((
+        person: p,
+        phones: contacts.map((c) => c.phoneNumber).toList(),
+      ));
+    }
+    return result;
   }
 
   // ---------------------------------------------------------------------------
