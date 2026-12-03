@@ -141,7 +141,7 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
   // Files
   // ---------------------------------------------------------------------------
   Future<void> _pickFiles() async {
-    final res = await FilePicker.platform.pickFiles(
+    final res = await FilePicker.pickFiles(
       allowMultiple: true,
       type: FileType.custom,
       allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
