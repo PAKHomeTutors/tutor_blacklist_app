@@ -10,6 +10,9 @@ pluginManagement {
     includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
 
     repositories {
+        // Added Google's Maven Mirror to prevent '429 Too Many Requests' errors from Maven Central
+        maven { url = uri("https://maven-central-eu.storage-download.googleapis.com/maven2/") }
+        
         google()
         mavenCentral()
         gradlePluginPortal()
