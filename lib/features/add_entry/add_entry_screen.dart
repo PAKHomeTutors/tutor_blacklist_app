@@ -393,7 +393,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                   ),
                   const SizedBox(width: 10),
                   ElevatedButton.icon(
-                    onPressed: _pickFile,
+                    onPressed: _pickFiles,
                     icon: const Icon(Icons.upload_file),
                     label: const Text('Pick File'),
                   ),
