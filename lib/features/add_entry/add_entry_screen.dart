@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -44,7 +43,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
   String _status = 'Blacklisted';
 
   // Documents
-  File? _pickedFile;              // single-file (allowMultiple: false)
+  File? _pickedFile;
   String _documentType = 'CNIC';
 
   // Loading
@@ -83,26 +82,16 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
   }
 
   // ---------------------------------------------------------------------------
-  // File picker (allowMultiple: false as per requirement)
+  // File picker
   // ---------------------------------------------------------------------------
-  Future<void> _pickFiles() async {
-  try {
-    final List<PlatformFile> result = await FilePicker.pickFiles(
+  Future<void> _pickFile() async {
+    final res = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
     );
-
-    if (result.isEmpty) return;
-
-    // result khud ek list hai, isliye .files nahi likhna
-    final file = result.first; 
-    if (file.path != null) {
-      setState(() => _pickedFile = File(file.path!));
-    }
-  } catch (e) {
-    print("File picker error: $e");
+    if (res == null || res.files.single.path == null) return;
+    setState(() => _pickedFile = File(res.files.single.path!));
   }
-}
 
   // ---------------------------------------------------------------------------
   // Save
@@ -143,13 +132,19 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
       if (_pickedFile != null) {
         final r2 = R2Service();
         final key = _buildR2Key(_pickedFile!);
-        final url = await r2.uploadFile(_pickedFile!, key);
-        uploaded.add(DocumentModel(
-          personId: 0,
-          documentType: _documentType,
-          fileName: key,
-          cloudflareUrl: url,
-        ));
+        try {
+          final url = await r2.uploadFile(_pickedFile!, key);
+          uploaded.add(DocumentModel(
+            personId: 0,
+            documentType: _documentType,
+            fileName: key,
+            cloudflareUrl: url,
+          ));
+        } on R2UploadException catch (e) {
+          // Friendly error — abort save, don't persist a broken record
+          _snack(e.userMessage, isError: true);
+          return;
+        }
       }
 
       // 3) Build models
@@ -290,7 +285,6 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
               _textField(
                   controller: _fatherNameCtrl, label: "Father's Name"),
               const SizedBox(height: 10),
-              // CNIC with live auto-formatter
               _textField(
                 controller: _cnicCtrl,
                 label: 'CNIC (optional)',
@@ -393,7 +387,7 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
                   ),
                   const SizedBox(width: 10),
                   ElevatedButton.icon(
-                    onPressed: _pickFiles,
+                    onPressed: _pickFile,
                     icon: const Icon(Icons.upload_file),
                     label: const Text('Pick File'),
                   ),
