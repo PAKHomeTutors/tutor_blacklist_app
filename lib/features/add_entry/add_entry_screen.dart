@@ -86,13 +86,23 @@ class _AddEntryScreenState extends State<AddEntryScreen> {
   // File picker
   // ---------------------------------------------------------------------------
   Future<void> _pickFile() async {
-    final res = await FilePicker.pickFiles(
+  try {
+    final List<PlatformFile> result = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
     );
-    if (res == null || res.files.single.path == null) return;
-    setState(() => _pickedFile = File(res.files.single.path!));
+
+    if (result.isEmpty) return;
+
+    // result khud ek list hai, isliye .files nahi likhna
+    final file = result.first; 
+    if (file.path != null) {
+      setState(() => _pickedFile = File(file.path!));
+    }
+  } catch (e) {
+    print("File picker error: $e");
   }
+}
 
   // ---------------------------------------------------------------------------
   // Save
