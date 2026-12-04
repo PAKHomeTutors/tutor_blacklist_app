@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -118,26 +117,16 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
   }
 
   // ---------------------------------------------------------------------------
-  // File picker (allowMultiple: false)
+  // File picker
   // ---------------------------------------------------------------------------
-  Future<void> _pickFiles() async {
-  try {
-    final List<PlatformFile> result = await FilePicker.pickFiles(
+  Future<void> _pickFile() async {
+    final res = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
     );
-
-    if (result.isEmpty) return;
-
-    // result khud ek list hai, isliye .files nahi likhna
-    final file = result.first; 
-    if (file.path != null) {
-      setState(() => _pickedFile = File(file.path!));
-    }
-  } catch (e) {
-    print("File picker error: $e");
+    if (res == null || res.files.single.path == null) return;
+    setState(() => _pickedFile = File(res.files.single.path!));
   }
-}
 
   // ---------------------------------------------------------------------------
   // Save (UPDATE)
@@ -145,12 +134,11 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
   Future<void> _update() async {
     FocusScope.of(context).unfocus();
 
-    // Only Full Name required
+    // Only Full Name + at least one phone required
     if (_fullNameCtrl.text.trim().isEmpty) {
       _snack('Full Name cannot be empty', isError: true);
       return;
     }
-    // At least one phone
     final nonEmptyPhones = _phoneCtrls
         .map((c) => c.text.trim())
         .where((s) => s.isNotEmpty)
@@ -164,16 +152,13 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
     final provider = context.read<PersonProvider>();
 
     try {
-      // 1) Duplicate check — exclude SELF when checking
+      // 1) Duplicate check (exclude self)
       final cnic = _cnicCtrl.text.trim();
       final dup = await provider.hasDuplicate(
         cnic: cnic.isEmpty ? null : cnic,
         phones: nonEmptyPhones,
       );
       if (dup) {
-        // If the only match is THIS person, allow the save.
-        // We do a permissive check: if any phone/CNIC belongs to another
-        // person, block. If they all belong to self, allow.
         final selfDup = await _isDuplicateOnlySelf(nonEmptyPhones, cnic);
         if (!selfDup) {
           _snack(
@@ -189,13 +174,19 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
       if (_pickedFile != null) {
         final r2 = R2Service();
         final key = _buildR2Key(_pickedFile!);
-        final url = await r2.uploadFile(_pickedFile!, key);
-        newDocs.add(DocumentModel(
-          personId: widget.person.id!,
-          documentType: _documentType,
-          fileName: key,
-          cloudflareUrl: url,
-        ));
+        try {
+          final url = await r2.uploadFile(_pickedFile!, key);
+          newDocs.add(DocumentModel(
+            personId: widget.person.id!,
+            documentType: _documentType,
+            fileName: key,
+            cloudflareUrl: url,
+          ));
+        } on R2UploadException catch (e) {
+          // Friendly error — abort save
+          _snack(e.userMessage, isError: true);
+          return;
+        }
       }
 
       // 3) Updated person
@@ -478,7 +469,7 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
                         ),
                         const SizedBox(width: 10),
                         ElevatedButton.icon(
-                          onPressed: _pickFiles,
+                          onPressed: _pickFile,
                           icon: const Icon(Icons.upload_file),
                           label: const Text('Pick'),
                         ),
