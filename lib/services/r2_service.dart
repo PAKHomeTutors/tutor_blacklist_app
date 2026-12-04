@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:minio/minio.dart';
 import 'package:path/path.dart' as p;
@@ -19,13 +20,13 @@ class R2UploadException implements Exception {
 
 class R2Service {
   // ---------------------------------------------------------------------------
-  // 🔐 CREDENTIALS - Replace with your Cloudflare R2 values
+  // 🔐 CLOUDFLARE R2 CREDENTIALS
   // ---------------------------------------------------------------------------
-  static const String _endpoint = 'YOUR_ACCOUNT_ID.r2.cloudflarestorage.com';
-  static const String _accessKey = 'YOUR_R2_ACCESS_KEY_ID';
-  static const String _secretKey = 'YOUR_R2_SECRET_ACCESS_KEY';
-  static const String _bucketName = 'YOUR_BUCKET_NAME';
-  static const String _publicBaseUrl = 'https://YOUR_PUBLIC_R2_DOMAIN';
+  static const String _endpoint = '3b8188cfea37498da5499f10cbf46dd5.r2.cloudflarestorage.com';
+  static const String _accessKey = 'c510fe15a49ae5386ef65318ae4ad7a1';
+  static const String _secretKey = '2b56325d58bafd9f7b327114454448878ee9bdf1b768ec6515b5b90101bfbe4d';
+  static const String _bucketName = 'my-blacklist-data';
+  static const String _publicBaseUrl = ''; // Empty if using direct R2 path
 
   late final Minio _minio;
 
@@ -40,13 +41,8 @@ class R2Service {
   }
 
   /// Uploads a file to R2 and returns the public URL.
-  ///
-  /// Throws [R2UploadException] with a user-friendly message on any failure
-  /// (network, credentials, bucket issues, etc.). Never leaks raw exceptions
-  /// to the UI.
   Future<String> uploadFile(File file, String fileName) async {
     try {
-      // Sanity check: file actually exists
       if (!await file.exists()) {
         throw R2UploadException(
           'Selected file no longer exists. Please pick it again.',
@@ -60,19 +56,22 @@ class R2Service {
         await _minio.makeBucket(_bucketName);
       }
 
-      // Content type from extension
-      final ext = p.extension(file.path).toLowerCase();
-      final contentType = _getContentType(ext);
+      // Read file as bytes (Fixes the Stream Type Error)
+      final Uint8List fileBytes = await file.readAsBytes();
 
-      // Upload
-      await _minio.fPutObject(
+      // Upload using putObject (fPutObject causes errors in some minio versions)
+      await _minio.putObject(
         _bucketName,
         fileName,
-        file.path,
-        contentType: contentType,
+        Stream.value(fileBytes),
+        size: fileBytes.length,
       );
 
-      return '$_publicBaseUrl/$fileName';
+      if (_publicBaseUrl.isNotEmpty) {
+        return '$_publicBaseUrl/$fileName';
+      } else {
+        return 'https://$_endpoint/$_bucketName/$fileName';
+      }
     } on SocketException catch (e) {
       // No internet, DNS failure (Failed host lookup), timeout, etc.
       throw R2UploadException(
@@ -80,10 +79,8 @@ class R2Service {
         e,
       );
     } on R2UploadException {
-      // Already wrapped
       rethrow;
     } catch (e) {
-      // Anything else (S3 auth errors, bucket policy issues, etc.)
       throw R2UploadException(
         'Failed to upload document. Please try again in a moment.',
         e,
@@ -104,20 +101,6 @@ class R2Service {
         'Unable to generate document link. Please try again.',
         e,
       );
-    }
-  }
-
-  String _getContentType(String extension) {
-    switch (extension) {
-      case '.jpg':
-      case '.jpeg':
-        return 'image/jpeg';
-      case '.png':
-        return 'image/png';
-      case '.pdf':
-        return 'application/pdf';
-      default:
-        return 'application/octet-stream';
     }
   }
 }
