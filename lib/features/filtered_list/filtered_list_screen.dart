@@ -7,7 +7,6 @@ import '../../providers/person_provider.dart';
 import '../../widgets/status_badge.dart';
 import '../person_detail/person_detail_screen.dart';
 
-/// Filter type for the list.
 enum FilterStatus { all, blacklisted, greylisted, greenlisted }
 
 extension FilterStatusX on FilterStatus {
@@ -19,24 +18,25 @@ extension FilterStatusX on FilterStatus {
       };
 
   Color get color => switch (this) {
-        FilterStatus.all => AppColors.primaryBlue,
+        FilterStatus.all => AppColors.primary,
         FilterStatus.blacklisted => AppColors.blacklisted,
         FilterStatus.greylisted => AppColors.greylisted,
         FilterStatus.greenlisted => AppColors.greenlisted,
       };
 
-  bool matches(PersonModel p) {
-    switch (this) {
-      case FilterStatus.all:
-        return true;
-      case FilterStatus.blacklisted:
-        return p.overallStatus == 'Blacklisted';
-      case FilterStatus.greylisted:
-        return p.overallStatus == 'Greylisted';
-      case FilterStatus.greenlisted:
-        return p.overallStatus == 'Greenlisted';
-    }
-  }
+  IconData get icon => switch (this) {
+        FilterStatus.all => Icons.folder_shared_rounded,
+        FilterStatus.blacklisted => Icons.block_rounded,
+        FilterStatus.greylisted => Icons.warning_amber_rounded,
+        FilterStatus.greenlisted => Icons.verified_rounded,
+      };
+
+  bool matches(PersonModel p) => switch (this) {
+        FilterStatus.all => true,
+        FilterStatus.blacklisted => p.overallStatus == 'Blacklisted',
+        FilterStatus.greylisted => p.overallStatus == 'Greylisted',
+        FilterStatus.greenlisted => p.overallStatus == 'Greenlisted',
+      };
 }
 
 class FilteredListScreen extends StatelessWidget {
@@ -56,81 +56,137 @@ class FilteredListScreen extends StatelessWidget {
       ),
       body: items.isEmpty
           ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.inbox_outlined,
-                      size: 56, color: Colors.grey.shade400),
-                  const SizedBox(height: 12),
-                  Text(
-                    'No ${filter.title.toLowerCase()} records yet.',
-                    style: TextStyle(
-                        color: Colors.grey.shade600, fontSize: 13),
-                  ),
-                ],
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        color: filter.color.withOpacity(0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(filter.icon,
+                          size: 48, color: filter.color),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'No ${filter.title.toLowerCase()} records yet.',
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurface
+                            .withOpacity(0.7),
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             )
           : ListView.separated(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
               itemCount: items.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
               itemBuilder: (context, i) {
                 final p = items[i];
+                final statusColor = StatusBadge.colorFor(p.overallStatus);
                 return Card(
-                  child: ListTile(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) =>
                             PersonDetailScreen(personId: p.id!),
                       ),
                     ),
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 6),
-                    leading: CircleAvatar(
-                      backgroundColor: StatusBadge.colorFor(p.overallStatus)
-                          .withOpacity(0.15),
-                      child: Icon(Icons.person,
-                          color: StatusBadge.colorFor(p.overallStatus)),
-                    ),
-                    title: Text(p.fullName,
-                        style:
-                            const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Padding(
-                      padding: const EdgeInsets.only(top: 4),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
                       child: Row(
                         children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
+                            width: 46,
+                            height: 46,
                             decoration: BoxDecoration(
-                              color: theme.colorScheme.primary
-                                  .withOpacity(0.08),
-                              borderRadius: BorderRadius.circular(4),
+                              color: statusColor.withOpacity(0.12),
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                            child: Text(
-                              p.role,
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color: theme.colorScheme.primary,
-                                  fontWeight: FontWeight.w600),
+                            child: Center(
+                              child: Text(
+                                p.fullName.isNotEmpty
+                                    ? p.fullName[0].toUpperCase()
+                                    : '?',
+                                style: TextStyle(
+                                  color: statusColor,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 18,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  p.fullName.isEmpty
+                                      ? 'Unnamed Record'
+                                      : p.fullName,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    _miniChip(p.role,
+                                        theme.colorScheme.primary),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        p.cnic ?? '—',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: theme.colorScheme.onSurface
+                                              .withOpacity(0.6),
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              p.cnic ?? '—',
-                              style: const TextStyle(fontSize: 12),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
+                          StatusBadge(status: p.overallStatus),
                         ],
                       ),
                     ),
-                    trailing: StatusBadge(status: p.overallStatus),
                   ),
                 );
               },
             ),
+    );
+  }
+
+  Widget _miniChip(String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10,
+          color: color,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
     );
   }
 }
