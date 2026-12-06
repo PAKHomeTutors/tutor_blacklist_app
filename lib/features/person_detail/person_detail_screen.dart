@@ -408,7 +408,7 @@ class _PersonDetailScreenState extends State<PersonDetailScreen> {
                                 dense: true,
                                 leading: const Icon(
                                     Icons.insert_drive_file,
-                                    color: AppColors.primaryBlue),
+                                    color: AppColors.primary),
                                 title: Text(d.documentType,
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w600)),
