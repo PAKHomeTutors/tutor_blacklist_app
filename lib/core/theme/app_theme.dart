@@ -116,7 +116,7 @@ class AppTheme {
       ),
 
       // --- Cards ---
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         elevation: 0,
         margin: EdgeInsets.zero,
         color: surface,
@@ -273,7 +273,7 @@ class AppTheme {
       ),
 
       dividerTheme: DividerThemeData(color: border, thickness: 1),
-      dialogTheme: DialogTheme(
+      dialogTheme: DialogThemeData(
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
