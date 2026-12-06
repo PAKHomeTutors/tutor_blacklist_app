@@ -43,8 +43,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         actions: [
           IconButton(
             tooltip: 'Refresh',
-            icon: const Icon(Icons.refresh),
-            onPressed: () => context.read<PersonProvider>().loadAllPersons(),
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: () =>
+                context.read<PersonProvider>().loadAllPersons(),
           ),
         ],
       ),
@@ -52,16 +53,38 @@ class _DashboardScreenState extends State<DashboardScreen> {
         onRefresh: () => context.read<PersonProvider>().loadAllPersons(),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
           children: [
+            // ----- Greeting -----
+            Text(
+              'Welcome back',
+              style: TextStyle(
+                fontSize: 13,
+                color: theme.colorScheme.onSurface.withOpacity(0.6),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'Blacklist Overview',
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            // ----- Stat cards grid -----
             Row(
               children: [
                 Expanded(
                   child: _StatCard(
                     label: 'Total Records',
                     count: provider.totalCount,
-                    icon: Icons.folder_shared,
-                    color: AppColors.primaryBlue,
+                    icon: Icons.folder_shared_rounded,
+                    gradient: [
+                      AppColors.primary,
+                      AppColors.primaryLight,
+                    ],
                     onTap: () => _openFiltered(FilterStatus.all),
                   ),
                 ),
@@ -70,9 +93,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   child: _StatCard(
                     label: 'Blacklisted',
                     count: provider.blacklistedCount,
-                    icon: Icons.block,
-                    color: AppColors.blacklisted,
-                    onTap: () => _openFiltered(FilterStatus.blacklisted),
+                    icon: Icons.block_rounded,
+                    gradient: [
+                      AppColors.blacklisted,
+                      const Color(0xFFB91C1C),
+                    ],
+                    onTap: () =>
+                        _openFiltered(FilterStatus.blacklisted),
                   ),
                 ),
               ],
@@ -85,8 +112,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     label: 'Greylisted',
                     count: provider.greylistedCount,
                     icon: Icons.warning_amber_rounded,
-                    color: AppColors.greylisted,
-                    onTap: () => _openFiltered(FilterStatus.greylisted),
+                    gradient: [
+                      AppColors.greylisted,
+                      const Color(0xFFD97706),
+                    ],
+                    onTap: () =>
+                        _openFiltered(FilterStatus.greylisted),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -94,29 +125,50 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   child: _StatCard(
                     label: 'Greenlisted',
                     count: provider.greenlistedCount,
-                    icon: Icons.verified,
-                    color: AppColors.greenlisted,
-                    onTap: () => _openFiltered(FilterStatus.greenlisted),
+                    icon: Icons.verified_rounded,
+                    gradient: [
+                      AppColors.greenlisted,
+                      const Color(0xFF059669),
+                    ],
+                    onTap: () =>
+                        _openFiltered(FilterStatus.greenlisted),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 24),
+
+            const SizedBox(height: 28),
+
+            // ----- Recent additions header -----
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Recent Additions',
-                    style: theme.textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700)),
+                Text(
+                  'Recent Additions',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                  ),
+                ),
                 if (provider.isLoading)
                   const SizedBox(
                     width: 16,
                     height: 16,
                     child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  Text(
+                    'Last 5 records',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color:
+                          theme.colorScheme.onSurface.withOpacity(0.55),
+                    ),
                   ),
               ],
             ),
             const SizedBox(height: 12),
+
             if (provider.recentPersons.isEmpty)
               const _EmptyState(
                 icon: Icons.person_search_outlined,
@@ -138,7 +190,98 @@ class _DashboardScreenState extends State<DashboardScreen> {
 }
 
 // -----------------------------------------------------------------------------
-// Recent tile — tappable → PersonDetailScreen
+// Premium gradient stat card
+// -----------------------------------------------------------------------------
+class _StatCard extends StatelessWidget {
+  final String label;
+  final int count;
+  final IconData icon;
+  final List<Color> gradient;
+  final VoidCallback onTap;
+
+  const _StatCard({
+    required this.label,
+    required this.count,
+    required this.icon,
+    required this.gradient,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      borderRadius: BorderRadius.circular(18),
+      elevation: 0,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            gradient: LinearGradient(
+              colors: gradient,
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: gradient.first.withOpacity(0.25),
+                blurRadius: 12,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(icon, color: Colors.white, size: 20),
+                    ),
+                    const Spacer(),
+                    Icon(Icons.arrow_outward_rounded,
+                        size: 16,
+                        color: Colors.white.withOpacity(0.7)),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  '$count',
+                  style: const TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                    letterSpacing: -1,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white.withOpacity(0.9),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Recent tile
 // -----------------------------------------------------------------------------
 class _RecentTile extends StatelessWidget {
   final PersonModel person;
@@ -147,32 +290,66 @@ class _RecentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = StatusBadge.colorFor(person.overallStatus);
+    final theme = Theme.of(context);
     return Card(
-      child: ListTile(
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        leading: CircleAvatar(
-          backgroundColor: color.withOpacity(0.15),
-          child: Icon(Icons.person, color: color),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => PersonDetailScreen(personId: person.id!),
+          ),
         ),
-        title: Text(person.fullName,
-            style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: _PrimaryPhoneLine(personId: person.id!),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            StatusBadge(status: person.overallStatus),
-            const SizedBox(width: 4),
-            const Icon(Icons.chevron_right, size: 18, color: Colors.grey),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Center(
+                  child: Text(
+                    person.fullName.isNotEmpty
+                        ? person.fullName[0].toUpperCase()
+                        : '?',
+                    style: TextStyle(
+                      color: color,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      person.fullName,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    _PrimaryPhoneLine(personId: person.id!),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusBadge(status: person.overallStatus),
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right,
+                  size: 18,
+                  color: theme.colorScheme.onSurface.withOpacity(0.4)),
+            ],
+          ),
         ),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => PersonDetailScreen(personId: person.id!),
-            ),
-          );
-        },
       ),
     );
   }
@@ -190,70 +367,14 @@ class _PrimaryPhoneLine extends StatelessWidget {
         final text = (snap.hasData && snap.data!.isNotEmpty)
             ? snap.data!
             : 'No phone on file';
-        return Text(text, style: const TextStyle(fontSize: 12));
+        return Text(
+          text,
+          style: TextStyle(
+            fontSize: 12,
+            color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6),
+          ),
+        );
       },
-    );
-  }
-}
-
-// -----------------------------------------------------------------------------
-// Stat card — now tappable
-// -----------------------------------------------------------------------------
-class _StatCard extends StatelessWidget {
-  final String label;
-  final int count;
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-  const _StatCard({
-    required this.label,
-    required this.count,
-    required this.icon,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: color.withOpacity(0.08),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: color.withOpacity(0.25)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(icon, color: color, size: 22),
-                  const Spacer(),
-                  Icon(Icons.chevron_right,
-                      size: 18, color: color.withOpacity(0.6)),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text('$count',
-                  style: TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
-                      color: color)),
-              const SizedBox(height: 4),
-              Text(label,
-                  style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: color.withOpacity(0.9))),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -272,9 +393,11 @@ class _EmptyState extends StatelessWidget {
         children: [
           Icon(icon, size: 48, color: Colors.grey.shade400),
           const SizedBox(height: 12),
-          Text(message,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+          ),
         ],
       ),
     );
