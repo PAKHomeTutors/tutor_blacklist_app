@@ -121,23 +121,13 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
   // File picker
   // ---------------------------------------------------------------------------
   Future<void> _pickFile() async {
-  try {
-    final List<PlatformFile> result = await FilePicker.pickFiles(
+    final res = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
     );
-
-    if (result.isEmpty) return;
-
-    // result khud ek list hai, isliye .files nahi likhna
-    final file = result.first; 
-    if (file.path != null) {
-      setState(() => _pickedFile = File(file.path!));
-    }
-  } catch (e) {
-    print("File picker error: $e");
+    if (res == null || res.files.single.path == null) return;
+    setState(() => _pickedFile = File(res.files.single.path!));
   }
-}
 
   // ---------------------------------------------------------------------------
   // Save (UPDATE)
@@ -194,7 +184,6 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
             cloudflareUrl: url,
           ));
         } on R2UploadException catch (e) {
-          // Friendly error — abort save
           _snack(e.userMessage, isError: true);
           return;
         }
@@ -262,7 +251,7 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
   }
 
   /// Returns true if the only matching record for these phones/CNIC is the
-  /// person being edited (i.e. it's a self-duplicate, which is fine on edit).
+  /// person being edited (self-duplicate — allowed on edit).
   Future<bool> _isDuplicateOnlySelf(
     List<String> phones,
     String? cnic,
@@ -328,198 +317,217 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
                   children: [
-                    // ===== Basic Info =====
-                    _sectionHeader(
-                        theme, 'Basic Information', Icons.person_outline),
-                    const SizedBox(height: 10),
-                    _textField(
-                      controller: _fullNameCtrl,
-                      label: 'Full Name *',
-                      validator: (v) => (v == null || v.trim().isEmpty)
-                          ? 'Please enter a name'
-                          : null,
-                    ),
-                    const SizedBox(height: 10),
-                    _textField(
-                      controller: _fatherNameCtrl,
-                      label: "Father's Name (optional)",
-                    ),
-                    const SizedBox(height: 10),
-                    _textField(
-                      controller: _cnicCtrl,
-                      label: 'CNIC (optional)',
-                      hint: '34211-5128819-0',
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [CnicInputFormatter()],
-                    ),
-                    const SizedBox(height: 10),
-                    _textField(
-                      controller: _aliasesCtrl,
-                      label: 'Alternative CNICs / Aliases (optional)',
-                      hint: 'Separate with semicolon',
-                      maxLines: 2,
-                    ),
-                    const SizedBox(height: 10),
-                    _textField(
-                      controller: _addressCtrl,
-                      label: 'Address (optional)',
-                      maxLines: 2,
-                    ),
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
-                      value: _role,
-                      decoration: const InputDecoration(labelText: 'Role'),
-                      items: const [
-                        DropdownMenuItem(
-                            value: 'Tutor', child: Text('Tutor')),
-                        DropdownMenuItem(
-                            value: 'Client', child: Text('Client')),
+                    // ===================== SECTION 1: BASIC =====================
+                    _FormSection(
+                      title: 'Basic Info',
+                      subtitle: 'Name and identity details',
+                      icon: Icons.person_rounded,
+                      accentColor: AppColors.primary,
+                      children: [
+                        _textField(
+                          controller: _fullNameCtrl,
+                          label: 'Full Name *',
+                          validator: (v) =>
+                              (v == null || v.trim().isEmpty)
+                                  ? 'Please enter a name'
+                                  : null,
+                        ),
+                        const SizedBox(height: 12),
+                        _textField(
+                          controller: _fatherNameCtrl,
+                          label: "Father's Name",
+                        ),
+                        const SizedBox(height: 12),
+                        _textField(
+                          controller: _cnicCtrl,
+                          label: 'CNIC',
+                          hint: '34211-5128819-0',
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [CnicInputFormatter()],
+                        ),
+                        const SizedBox(height: 12),
+                        _textField(
+                          controller: _aliasesCtrl,
+                          label: 'Alternative CNICs / Aliases',
+                          hint: 'Separate with semicolon',
+                          maxLines: 2,
+                        ),
+                        const SizedBox(height: 12),
+                        _textField(
+                          controller: _addressCtrl,
+                          label: 'Address',
+                          maxLines: 2,
+                        ),
                       ],
-                      onChanged: (v) => setState(() => _role = v!),
-                    ),
-
-                    const SizedBox(height: 24),
-
-                    // ===== Contacts =====
-                    _sectionHeader(
-                        theme, 'Contact Numbers', Icons.phone_outlined),
-                    const SizedBox(height: 10),
-                    ..._buildContactFields(),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: _addPhoneField,
-                        icon: const Icon(Icons.add),
-                        label: const Text('+ Add Phone Number'),
-                      ),
                     ),
 
                     const SizedBox(height: 16),
 
-                    // ===== Add New Report (Optional) =====
-                    _sectionHeader(
-                      theme,
-                      'Add New Report (optional)',
-                      Icons.add_comment_outlined,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Old reports are kept as history. Fill this only if '
-                      'you want to log a new incident.',
-                      style: TextStyle(
-                          fontSize: 11, color: Colors.grey.shade600),
-                    ),
-                    const SizedBox(height: 10),
-                    _textField(
-                      controller: _academyNameCtrl,
-                      label: 'Reporter Academy Name (optional)',
-                    ),
-                    const SizedBox(height: 10),
-                    _textField(
-                      controller: _academyOwnerCtrl,
-                      label: 'Academy Owner Name (optional)',
-                    ),
-                    const SizedBox(height: 10),
-                    _textField(
-                      controller: _academyContactCtrl,
-                      label: 'Academy Contact (optional)',
-                      keyboardType: TextInputType.phone,
-                    ),
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
-                      value: _status,
-                      decoration: const InputDecoration(
-                          labelText: 'Overall Status'),
-                      items: const [
-                        DropdownMenuItem(
-                            value: 'Blacklisted',
-                            child: Text('Blacklisted')),
-                        DropdownMenuItem(
-                            value: 'Greylisted',
-                            child: Text('Greylisted')),
-                        DropdownMenuItem(
-                            value: 'Greenlisted',
-                            child: Text('Greenlisted')),
-                        DropdownMenuItem(
-                            value: 'Unverified',
-                            child: Text('Unverified')),
-                      ],
-                      onChanged: (v) => setState(() => _status = v!),
-                    ),
-                    const SizedBox(height: 10),
-                    _textField(
-                      controller: _reasonCtrl,
-                      label: 'Reason (optional)',
-                      maxLines: 4,
-                    ),
-
-                    const SizedBox(height: 24),
-
-                    // ===== Documents =====
-                    _sectionHeader(
-                        theme, 'Add New Documents', Icons.attach_file),
-                    const SizedBox(height: 10),
-                    Row(
+                    // ===================== SECTION 2: CONTACT =====================
+                    _FormSection(
+                      title: 'Contact Info',
+                      subtitle: 'At least one phone number required',
+                      icon: Icons.phone_rounded,
+                      accentColor: const Color(0xFF0EA5E9),
                       children: [
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            value: _documentType,
-                            decoration: const InputDecoration(
-                                labelText: 'Document Type'),
-                            items: const [
-                              DropdownMenuItem(
-                                  value: 'CNIC', child: Text('CNIC')),
-                              DropdownMenuItem(
-                                  value: 'CV', child: Text('CV')),
-                              DropdownMenuItem(
-                                  value: 'Degree', child: Text('Degree')),
-                            ],
-                            onChanged: (v) =>
-                                setState(() => _documentType = v!),
+                        ..._buildContactFields(),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: _addPhoneField,
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('Add Phone Number'),
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        ElevatedButton.icon(
-                          onPressed: _pickFile,
-                          icon: const Icon(Icons.upload_file),
-                          label: const Text('Pick'),
+                      ],
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // ===================== SECTION 3: CLASSIFICATION & REPORT ====
+                    _FormSection(
+                      title: 'Classification & Report',
+                      subtitle: 'Role, status and academy details',
+                      icon: Icons.description_rounded,
+                      accentColor: AppColors.greylisted,
+                      children: [
+                        DropdownButtonFormField<String>(
+                          value: _role,
+                          decoration:
+                              const InputDecoration(labelText: 'Role'),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'Tutor', child: Text('Tutor')),
+                            DropdownMenuItem(
+                                value: 'Client', child: Text('Client')),
+                          ],
+                          onChanged: (v) => setState(() => _role = v!),
+                        ),
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<String>(
+                          value: _status,
+                          decoration: const InputDecoration(
+                              labelText: 'Overall Status'),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'Blacklisted',
+                                child: Text('Blacklisted')),
+                            DropdownMenuItem(
+                                value: 'Greylisted',
+                                child: Text('Greylisted')),
+                            DropdownMenuItem(
+                                value: 'Greenlisted',
+                                child: Text('Greenlisted')),
+                            DropdownMenuItem(
+                                value: 'Unverified',
+                                child: Text('Unverified')),
+                          ],
+                          onChanged: (v) =>
+                              setState(() => _status = v!),
+                        ),
+                        const SizedBox(height: 12),
+                        _textField(
+                          controller: _academyNameCtrl,
+                          label: 'Reporter Academy Name (new report)',
+                        ),
+                        const SizedBox(height: 12),
+                        _textField(
+                          controller: _academyOwnerCtrl,
+                          label: 'Academy Owner Name (new report)',
+                        ),
+                        const SizedBox(height: 12),
+                        _textField(
+                          controller: _academyContactCtrl,
+                          label: 'Academy Contact (new report)',
+                          keyboardType: TextInputType.phone,
+                        ),
+                        const SizedBox(height: 12),
+                        _textField(
+                          controller: _reasonCtrl,
+                          label: 'Reason (new report)',
+                          maxLines: 4,
                         ),
                       ],
                     ),
-                    if (_pickedFile != null) ...[
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.primary.withOpacity(0.06),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
+
+                    const SizedBox(height: 16),
+
+                    // ===================== SECTION 4: DOCUMENTS =================
+                    _FormSection(
+                      title: 'Add New Documents',
+                      subtitle: 'Optional supporting files',
+                      icon: Icons.attach_file_rounded,
+                      accentColor: AppColors.accent,
+                      children: [
+                        Row(
                           children: [
-                            const Icon(Icons.insert_drive_file,
-                                size: 18, color: AppColors.primaryBlue),
-                            const SizedBox(width: 8),
                             Expanded(
-                              child: Text(
-                                _pickedFile!.path.split('/').last,
-                                style: const TextStyle(fontSize: 12),
-                                overflow: TextOverflow.ellipsis,
+                              child: DropdownButtonFormField<String>(
+                                value: _documentType,
+                                decoration: const InputDecoration(
+                                    labelText: 'Document Type'),
+                                items: const [
+                                  DropdownMenuItem(
+                                      value: 'CNIC',
+                                      child: Text('CNIC')),
+                                  DropdownMenuItem(
+                                      value: 'CV', child: Text('CV')),
+                                  DropdownMenuItem(
+                                      value: 'Degree',
+                                      child: Text('Degree')),
+                                ],
+                                onChanged: (v) =>
+                                    setState(() => _documentType = v!),
                               ),
                             ),
-                            IconButton(
-                              icon: const Icon(Icons.close, size: 18),
-                              onPressed: () =>
-                                  setState(() => _pickedFile = null),
+                            const SizedBox(width: 10),
+                            ElevatedButton.icon(
+                              onPressed: _pickFile,
+                              icon: const Icon(
+                                  Icons.upload_file_rounded),
+                              label: const Text('Pick'),
                             ),
                           ],
                         ),
-                      ),
-                    ],
+                        if (_pickedFile != null) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.primary
+                                  .withOpacity(0.06),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.insert_drive_file,
+                                    size: 18,
+                                    color: AppColors.primary),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _pickedFile!.path.split('/').last,
+                                    style: const TextStyle(fontSize: 12),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.close, size: 18),
+                                  onPressed: () => setState(
+                                      () => _pickedFile = null),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
 
                     const SizedBox(height: 24),
+
                     SizedBox(
-                      height: 52,
+                      height: 54,
                       child: ElevatedButton.icon(
                         onPressed: _isSaving ? null : _update,
                         icon: _isSaving
@@ -531,7 +539,7 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
                                   color: Colors.white,
                                 ),
                               )
-                            : const Icon(Icons.save),
+                            : const Icon(Icons.save_rounded),
                         label: Text(
                             _isSaving ? 'Updating…' : 'Update Record'),
                       ),
@@ -569,11 +577,12 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
             Tooltip(
               message: 'Mark as primary',
               child: IconButton(
-                onPressed: () => setState(() => _primaryPhoneIndex = i),
+                onPressed: () =>
+                    setState(() => _primaryPhoneIndex = i),
                 icon: Icon(
                   _primaryPhoneIndex == i
-                      ? Icons.star
-                      : Icons.star_border,
+                      ? Icons.star_rounded
+                      : Icons.star_border_rounded,
                   color: _primaryPhoneIndex == i
                       ? Colors.amber
                       : Colors.grey,
@@ -583,26 +592,13 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
             if (_phoneCtrls.length > 1)
               IconButton(
                 onPressed: () => _removePhoneField(i),
-                icon: const Icon(Icons.delete_outline, color: Colors.red),
+                icon: const Icon(Icons.delete_outline_rounded,
+                    color: Colors.red),
               ),
           ],
         ),
       );
     });
-  }
-
-  Widget _sectionHeader(ThemeData theme, String title, IconData icon) {
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: theme.colorScheme.primary),
-        const SizedBox(width: 8),
-        Text(
-          title,
-          style: theme.textTheme.titleSmall
-              ?.copyWith(fontWeight: FontWeight.w700),
-        ),
-      ],
-    );
   }
 
   Widget _textField({
@@ -620,9 +616,110 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
       keyboardType: keyboardType,
       inputFormatters: inputFormatters,
       validator: validator,
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
+      decoration: InputDecoration(labelText: label, hintText: hint),
+    );
+  }
+}
+
+// =============================================================================
+// Reusable premium section wrapper
+// =============================================================================
+class _FormSection extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color accentColor;
+  final List<Widget> children;
+
+  const _FormSection({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.accentColor,
+    required this.children,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(isDark ? 0.2 : 0.03),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Colored header strip
+          Container(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: accentColor.withOpacity(isDark ? 0.15 : 0.08),
+              borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(18)),
+              border: Border(
+                bottom: BorderSide(
+                  color: accentColor.withOpacity(0.2),
+                ),
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: accentColor.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Icon(icon, size: 16, color: accentColor),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: accentColor,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: accentColor.withOpacity(0.8),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          ),
+        ],
       ),
     );
   }
